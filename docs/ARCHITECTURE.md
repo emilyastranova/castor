@@ -1097,8 +1097,11 @@ bearer token (no cookies). Every tool is one REST endpoint called in-process wit
 caller's Authorization header, so scopes, roles and project limits apply unchanged, and
 `tools/list` hides tools the token's scopes don't grant. Results with job output are prefixed
 as untrusted data. Resources (`resources/list`, `resources/templates/list`, `resources/read`;
-`castor://projects/{id}/board`, `cards/{id}`, `jobs/{id}/output`, `runs/{id}`) are GETs the same
-way. The in-process calls carry `X-Castor-Via: <api_tokens.MCP_KEY>`, so the activity they
+`castor://projects/{id}/board`, `cards/{id}`, `jobs/{id}/output`, `runs/{id}`, `attachments/{id}`) are GETs the same
+way. Files (`read_file` and `castor://attachments/{id}`, both through `GET /api/attachments/{id}/download`, so the
+project check is that endpoint's): pictures come back as MCP `image` content, verified with Pillow and scaled to fit
+2048 px or 4 MB (`mcp._picture`; BMP, TIFF and the like become PNG); text files as text behind `FILE_NOTE`; anything else
+as an embedded `resource` blob; 20 MB at most (`MAX_FILE`). The resource gives a picture as a blob, unscaled. The in-process calls carry `X-Castor-Via: <api_tokens.MCP_KEY>`, so the activity they
 record has `payload.via = "mcp"`, and comments they write keep it in `comments.via` (shown on the
 card). `castor-mcp` (agent package) bridges stdio clients to it.
 Tools that remove, revoke or rotate something, or trust a changed host key, set

@@ -468,6 +468,8 @@ exercised on the original dev machine; SQLite is what the tests and dev loop use
   `McpConnect.svelte`. Plugins add tools (manifest `mcp_tools`, SDK `ctx.mcp.on`): `api/plugin_tools.py` lists and calls
   them (approved in `granted.mcp_tools`, the plugin's projects, read-only or write access), `mcp.plugin_tools` and
   `_call_plugin_tool` put them on the server as `<plugin>__<tool>`; keep Castor's own tool names free of `__`.
+  Files: `read_file` and `castor://attachments/{id}` (`mcp._read_file`/`_fetch_file`; pictures as MCP `image` content,
+  scaled by `_picture`; text behind `FILE_NOTE`; other bytes as a blob).
   Prefer `_auto(...)` for new tools (inputs come from the endpoint's OpenAPI). A UI action
   should have its tool, apart from the deliberate gaps listed above `TOOLS +=`.
 - SSH hosts: `orchestrator/ssh.py` (a `HostLink` per host keeps an asyncssh connection and
