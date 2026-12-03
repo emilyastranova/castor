@@ -574,6 +574,8 @@ TOOLS += [
           "Ask the AI which suggested assets look real and which look like noise (advice only; guidance steers it).", **_UNTRUSTED),
     _auto("merge_asset", "POST", "/api/assets/{asset_id}/merge", "Fold an asset into another of the same type (the same thing seen twice)."),
     _auto("get_scope", "GET", "/api/projects/{project_id}/scope", "A project's scope: named groups of what's in (Internal, External, OT…: ranges, addresses, domains) and the exclusions."),
+    _auto("check_scope", "GET", "/api/projects/{project_id}/scope/check",
+          "Whether an address, hostname or URL (q) is in a project's scope: its groups, the entries that cover it, and any exclusion that takes it out."),
     _auto("add_to_scope", "POST", "/api/projects/{project_id}/scope/add",
           "Add one address, CIDR range or domain to a scope group (Internal, External, OT…; made if new)."),
     _auto("set_scope", "PUT", "/api/projects/{project_id}/scope", "Replace a project's scope: groups [{name, include}] and exclude (exclusions win over every group)."),

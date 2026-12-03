@@ -208,6 +208,22 @@ def test_assets_have_descriptions_and_scope_takes_one_entry(client, auth):
     assert client.get(f"/api/assets/{a['id']}", headers=auth).json()["scope_groups"] == ["OT"]
 
 
+def test_checking_one_target_against_the_scope(client, auth):
+    p = _project(client, auth)
+    client.put(f"/api/projects/{p['id']}/scope", json={"groups": [{"name": "Internal", "include": ["10.0.0.0/8", "corp.local"]},
+                                                                 {"name": "Web", "include": ["portal.corp.local"]}],
+                                                      "exclude": ["10.99.0.0/16"]}, headers=auth)
+    check = lambda q: client.get(f"/api/projects/{p['id']}/scope/check", params={"q": q}, headers=auth).json()
+    got = check("https://portal.corp.local:8443/login")
+    assert got["target"] == "portal.corp.local" and got["groups"] == ["Internal", "Web"]
+    assert got["matches"] == [{"group": "Internal", "entry": "corp.local"}, {"group": "Web", "entry": "portal.corp.local"}]
+    assert check("10.1.2.3")["groups"] == ["Internal"] and check("db.corp.local:5432")["in_scope"]
+    out = check("10.99.4.4")
+    assert not out["in_scope"] and out["excluded_by"] == ["10.99.0.0/16"] and out["matches"][0]["entry"] == "10.0.0.0/8"
+    assert check("example.com") == {"target": "example.com", "in_scope": False, "groups": [], "matches": [], "excluded_by": []}
+    assert check("[fe80::1]")["target"] == "fe80::1"
+
+
 def test_deleting_several_assets_at_once(client, auth):
     p, other = _project(client, auth), _project(client, auth)
     ids = [client.post(f"/api/projects/{p['id']}/assets", json={"type": "host", "fields": {"ip": f"10.7.0.{i}"}}, headers=auth).json()["id"]

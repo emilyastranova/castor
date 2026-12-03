@@ -200,6 +200,7 @@ RULES: list[tuple[str, str, str]] = [
     ("*", "/api/projects/*/segmentation", "assets:rw"),
     ("*", "/api/projects/*/segmentation/check", "assets:rw"),
     ("*", "/api/projects/*/scope/add", "assets:rw"),
+    ("GET", "/api/projects/*/scope/check", "assets:read"),
     ("*", "/api/projects/*/asset-triggers", "assets:rw"),
     ("*", "/api/projects/*/asset-trigger-fires", "assets:rw"),
     ("*", "/api/asset-triggers/**", "assets:rw"),

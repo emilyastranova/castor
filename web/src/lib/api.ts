@@ -652,6 +652,17 @@ export interface Scope {
 	include: string[];
 }
 
+/** Where one address, hostname or URL stands against a project's scope. */
+export interface ScopeCheck {
+	/** The host the text came down to (a URL's hostname, an address without its port). */
+	target: string;
+	in_scope: boolean;
+	groups: string[];
+	matches: { group: string; entry: string }[];
+	/** Exclusions covering it: it's out whatever the groups say. */
+	excluded_by: string[];
+}
+
 export interface AssetVerdict {
 	id: UUID;
 	verdict: 'real' | 'noise' | 'unsure';
@@ -2597,6 +2608,7 @@ export function api(fetchFn: Fetch = fetch) {
 			reveal: (id: UUID) => post<{ secret: string }>(`/assets/${id}/reveal`),
 			collect: (projectId: UUID) => post<{ added: number; updated: number; suggested: number }>(`/projects/${projectId}/assets/collect`),
 			scope: (projectId: UUID) => get<Scope>(`/projects/${projectId}/scope`),
+			checkScope: (projectId: UUID, q: string) => get<ScopeCheck>(`/projects/${projectId}/scope/check?q=${encodeURIComponent(q)}`),
 			setScope: (projectId: UUID, body: { groups?: { name: string; include: string[] }[]; include?: string[]; exclude: string[] }) =>
 				request<Scope>(fetchFn, 'PUT', `/projects/${projectId}/scope`, body),
 			triggers: (projectId: UUID) => get<AssetTrigger[]>(`/projects/${projectId}/asset-triggers`),

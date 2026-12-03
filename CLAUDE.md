@@ -321,6 +321,9 @@ exercised on the original dev machine; SQLite is what the tests and dev loop use
   Scope is named groups plus shared exclusions (`settings.scope = {groups: [{name, include}], exclude}`; `scope_of`
   also returns `include`, every group's entries, and reads an older `{include, exclude}` as one group "Scope");
   `scope_groups(project, asset)` per asset, `?scope=<group>|*|-` on the list, `POST …/scope/add` for one entry.
+  `assets.check_scope` (`GET …/scope/check?q=`: one address, hostname or URL; MCP `check_scope`). Web: the Assets page's scope
+  bar lists entries only while short (`scopeBrief`), else a chip per group with a count; the whole list, search and the check are
+  `ScopeDialog.svelte`.
   Assets have a markdown `description` (PATCH `description`; mentions in it are suggested, source `asset`).
   Relationships: `asset_links` with kinds in `assets.LINK_KINDS` (each reads both ways and lists the type pairs it
   fits; `related` fits any), recorded by `assets.link` (pass the observation's source via `_link_src`; new ones go to

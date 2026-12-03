@@ -8,6 +8,7 @@
 	import ProjectSwitcher from '$lib/components/ProjectSwitcher.svelte';
 	import AssetDialog from '$lib/components/AssetDialog.svelte';
 	import TriggerDialog from '$lib/components/TriggerDialog.svelte';
+	import ScopeDialog from '$lib/components/ScopeDialog.svelte';
 	import AssetRelationships from '$lib/components/AssetRelationships.svelte';
 	import AssetChanges from '$lib/components/AssetChanges.svelte';
 	import AssetGallery from '$lib/components/AssetGallery.svelte';
@@ -114,6 +115,18 @@
 		void project.id;
 		api().assets.scope(project.id).then((s) => (scope = s));
 	});
+	// A short scope shows every entry in the bar; a long one shows counts, and the list opens in ScopeDialog.
+	let scopeBrief = $derived(scope.include.length + scope.exclude.length <= 8 && scope.include.concat(scope.exclude).join('').length <= 160);
+	let scopeViewOpen = $state(false);
+	let scopeFocus = $state<string | null>(null);
+	function viewScope(focus: string | null = null) {
+		scopeFocus = focus;
+		scopeViewOpen = true;
+	}
+	const countLines = (text: string) => {
+		const n = text.split('\n').filter((l) => l.trim()).length;
+		return n > 3 ? `${n} entries` : undefined;
+	};
 	function editScope() {
 		groupDrafts = scope.groups.length ? scope.groups.map((g) => ({ name: g.name, text: g.include.join('\n') })) : [{ name: 'Scope', text: '' }];
 		scopeExclude = scope.exclude.join('\n');
@@ -528,33 +541,49 @@
 					<Switch checked={showDismissed} label="Show dismissed" onchange={(v) => (showDismissed = v)} />
 				</div>
 			{:else}
-			<!-- scope -->
+			<!-- scope: every entry while it's short; past that each group is a chip with its count, and the whole list is in ScopeDialog -->
 			<div class="flex flex-wrap items-center gap-2 rounded-md bg-surface-container-low px-4 py-2.5 body-medium">
 				<span class="flex items-center gap-1.5 text-on-surface-variant"><Icon name="verified" size={18} />Scope</span>
 				{#if scope.groups.length}
 					{#each scope.groups as g (g.name)}
 						<button
 							type="button"
-							class="state-layer focus-ring flex max-w-full flex-wrap items-center gap-1 rounded-sm border px-1.5 py-1 {scopeFilter === g.name ? 'border-primary bg-primary-container/40' : 'border-outline-variant/70'}"
+							class="state-layer focus-ring flex max-w-full min-w-0 items-center gap-1 rounded-sm border px-1.5 py-1 {scopeBrief ? 'flex-wrap' : ''} {scopeFilter === g.name ? 'border-primary bg-primary-container/40' : 'border-outline-variant/70'}"
 							aria-pressed={scopeFilter === g.name}
 							title={scopeFilter === g.name ? 'Show everything again' : `Show only what's in ${g.name}`}
 							onclick={() => (scopeFilter = scopeFilter === g.name ? '' : g.name)}
 						>
 							<span class="px-0.5 label-medium text-on-surface">{g.name}</span>
-							{#each g.include as e (e)}<span class="rounded-xs bg-primary-container px-1.5 py-0.5 font-mono text-[12px] text-on-primary-container">{e}</span>{:else}<span class="body-small text-on-surface-variant">empty</span>{/each}
+							{#if scopeBrief}
+								{#each g.include as e (e)}<span class="rounded-xs bg-primary-container px-1.5 py-0.5 font-mono text-[12px] text-on-primary-container">{e}</span>{:else}<span class="body-small text-on-surface-variant">empty</span>{/each}
+							{:else}
+								{#if g.include[0]}<span class="max-w-[14rem] min-w-0 truncate rounded-xs bg-primary-container px-1.5 py-0.5 font-mono text-[12px] text-on-primary-container">{g.include[0]}</span>{/if}
+								{#if g.include.length > 1}
+									<span class="shrink-0 rounded-full bg-surface-container-highest px-1.5 py-px label-small text-on-surface-variant" title="{g.include.length} entries">+{g.include.length - 1}</span>
+								{:else if !g.include.length}<span class="body-small text-on-surface-variant">empty</span>{/if}
+							{/if}
 						</button>
 					{/each}
 					{#if scope.exclude.length}
-						<span class="flex flex-wrap items-center gap-1 px-1">
-							<span class="label-medium text-on-surface-variant">Excluded</span>
-							{#each scope.exclude as e (e)}<span class="rounded-xs border border-outline-variant px-1.5 py-0.5 font-mono text-[12px] text-on-surface-variant line-through">{e}</span>{/each}
-						</span>
+						{#if scopeBrief}
+							<span class="flex flex-wrap items-center gap-1 px-1">
+								<span class="label-medium text-on-surface-variant">Excluded</span>
+								{#each scope.exclude as e (e)}<span class="rounded-xs border border-outline-variant px-1.5 py-0.5 font-mono text-[12px] text-on-surface-variant line-through">{e}</span>{/each}
+							</span>
+						{:else}
+							<button type="button" class="state-layer focus-ring flex items-center gap-1 rounded-sm px-1.5 py-1 label-medium text-on-surface-variant" title="See the exclusions" onclick={() => viewScope('-')}>
+								<Icon name="block" size={16} />{scope.exclude.length} excluded
+							</button>
+						{/if}
 					{/if}
 					<button type="button" class="rounded-full px-2 py-0.5 label-medium {scopeFilter === '-' ? 'bg-secondary-container text-on-secondary-container' : 'text-primary hover:underline'}" aria-pressed={scopeFilter === '-'} onclick={() => (scopeFilter = scopeFilter === '-' ? '' : '-')}>Outside scope</button>
 				{:else}
 					<span class="text-on-surface-variant">None set: triggered runs wait for approval.</span>
 				{/if}
-				{#if canEdit()}<Button variant="text" icon="edit" class="ml-auto" onclick={editScope}>Edit scope</Button>{/if}
+				<span class="ml-auto flex items-center gap-1">
+					{#if scope.groups.length}<Button variant="text" icon={scopeBrief ? 'manage_search' : 'list'} onclick={() => viewScope()}>{scopeBrief ? 'Check' : `All ${scope.include.length + scope.exclude.length}`}</Button>{/if}
+					{#if canEdit()}<Button variant="text" icon="edit" onclick={editScope}>Edit scope</Button>{/if}
+				</span>
 			</div>
 			{/if}
 
@@ -880,6 +909,16 @@
 <AssetDialog bind:open={assetOpen} assetId={openId} projectId={project.id} onopenasset={openAsset} onshowgraph={showInGraph} onchanged={() => { void load(true); void api().assets.scope(project.id).then((x) => (scope = x)); }} />
 <TriggerDialog bind:open={triggerOpen} projectId={project.id} trigger={editingTrigger} onsaved={() => void loadTriggers()} />
 
+<ScopeDialog
+	bind:open={scopeViewOpen}
+	projectId={project.id}
+	{scope}
+	focus={scopeFocus}
+	filter={scopeFilter}
+	onfilter={(g) => (scopeFilter = g)}
+	onedit={canEdit() ? editScope : undefined}
+/>
+
 <Dialog bind:open={scopeOpen} title="Project scope" icon="verified" size="md">
 	<div class="flex flex-col gap-4 pt-2 pb-2">
 		<p class="body-small text-on-surface-variant">
@@ -891,7 +930,7 @@
 					<TextField label="Group" bind:value={g.name} class="flex-1" placeholder="e.g. Internal" />
 					<IconButton icon="delete" label="Remove {g.name || 'this group'}" onclick={() => (groupDrafts = groupDrafts.filter((_, j) => j !== i))} />
 				</div>
-				<TextField label="In this group" bind:value={g.text} multiline rows={3} mono placeholder={'10.20.0.0/16\ncorp.local'} />
+				<TextField label="In this group" bind:value={g.text} multiline rows={3} mono placeholder={'10.20.0.0/16\ncorp.local'} supporting={countLines(g.text)} />
 			</div>
 		{/each}
 		<div class="flex flex-wrap items-center gap-1.5">
@@ -900,7 +939,7 @@
 				<button type="button" class="rounded-full border border-outline-variant px-2.5 py-1 label-medium text-on-surface-variant hover:bg-on-surface/5" onclick={() => addGroup(n)}>+ {n}</button>
 			{/each}
 		</div>
-		<TextField label="Excluded (from every group)" bind:value={scopeExclude} multiline rows={3} mono placeholder="10.20.99.0/24" />
+		<TextField label="Excluded (from every group)" bind:value={scopeExclude} multiline rows={3} mono placeholder="10.20.99.0/24" supporting={countLines(scopeExclude)} />
 	</div>
 	{#snippet actions()}
 		<Button variant="text" onclick={() => (scopeOpen = false)}>Cancel</Button>

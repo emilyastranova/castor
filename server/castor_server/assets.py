@@ -1312,6 +1312,20 @@ def _matches(target: str, entry: str) -> bool:
     return target == host or target.endswith("." + host)
 
 
+def check_scope(scope: dict[str, Any], text: str) -> dict[str, Any]:
+    """Where one address, hostname or URL stands against a scope (see api `check_scope`)."""
+    target = text.strip().lower()
+    if "://" in target:
+        target = (urlsplit(target).hostname or "").lower()
+    elif ":" in target and not _ip(target) and target.count(":") == 1:
+        target = target.split(":")[0]  # host:port
+    target = target.strip("[]")
+    excluded_by = [e for e in scope["exclude"] if _matches(target, e)] if target else []
+    matches = [{"group": g["name"], "entry": e} for g in scope["groups"] for e in g["include"] if target and _matches(target, e)]
+    groups = [] if excluded_by else [*dict.fromkeys(x["group"] for x in matches)]
+    return {"target": target, "in_scope": bool(groups), "groups": groups, "matches": matches, "excluded_by": excluded_by}
+
+
 def in_scope(project: m.Project, asset: m.Asset) -> bool:
     """Inside the project's declared scope (and not excluded). No scope: nothing is."""
     scope = scope_of(project)

@@ -6,7 +6,7 @@ import uuid
 from datetime import datetime
 from typing import Any, Literal
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Query
 from pydantic import BaseModel, Field
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import aliased
@@ -863,6 +863,15 @@ class ScopeIn(BaseModel):
 async def get_scope(project_id: str, db: DB, user: CurrentUser) -> dict[str, Any]:
     """The scope's groups (each a name and its entries), the exclusions, and `include`: every group's entries."""
     return A.scope_of(await project_or_404(db, user, parse_uuid(project_id)))
+
+
+@router.get("/projects/{project_id}/scope/check")
+async def check_scope(project_id: str, db: DB, user: CurrentUser,
+                      q: str = Query(min_length=1, max_length=300)) -> dict[str, Any]:
+    """Whether an address, hostname or URL is in the scope: the groups it falls in (`groups`), with
+    the entries that cover it (`matches`), and the exclusions that take it out (`excluded_by`)."""
+    project = await project_or_404(db, user, parse_uuid(project_id))
+    return A.check_scope(A.scope_of(project), q)
 
 
 class ScopeAddIn(BaseModel):
