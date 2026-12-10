@@ -68,3 +68,37 @@ def test_summary(client, auth):
     assert not any("jobs have run" in f for f in s["facts"])
     assert client.get("/api/dashboard/summary", headers=auth).status_code == 200  # every project
     client.post(f"/api/jobs/{job['id']}/cancel", headers=auth)  # don't leave it for other tests' agents
+
+
+def test_mine_has_what_you_did_and_the_jobs_you_started(client, auth):
+    project = _project(client, auth)
+    name = f"mine-{uuid.uuid4().hex[:6]}"
+    client.post("/api/users", json={"username": name, "role": "admin", "password": "a password"}, headers=auth)
+    token = client.post("/api/auth/login", json={"username": name, "password": "a password"}).json()["token"]
+    client.cookies.clear()
+    other = {"Authorization": f"Bearer {token}"}
+    # Someone else's cards: one I comment on, one I only run, one I never touch.
+    talked = client.post(f"/api/projects/{project['id']}/tasks", json={"title": "Talked"}, headers=other).json()
+    ran = client.post(f"/api/projects/{project['id']}/tasks", json={"title": "Ran", "kind": "command", "command": "true"}, headers=other).json()
+    client.post(f"/api/projects/{project['id']}/tasks", json={"title": "Untouched"}, headers=other)
+    client.post(f"/api/tasks/{talked['id']}/comments", json={"body": "my note"}, headers=auth)
+    job = client.post(f"/api/tasks/{ran['id']}/run", headers=auth).json()  # no agent: stays queued
+
+    items = client.get(f"/api/dashboard/feed?project_id={project['id']}&mine=true&limit=100", headers=auth).json()["items"]
+    names = {(i["task"] or {}).get("name") for i in items}
+    assert "Untouched" not in names
+    assert any(i["kind"] == "comment" and i["comment"]["body"] == "my note" for i in items)
+    client.post(f"/api/jobs/{job['id']}/cancel", headers=auth)
+
+
+def test_is_mine_takes_in_the_results_of_jobs_you_started():
+    from castor_server import models as m
+    from castor_server.api.dashboard import _is_mine
+
+    me = m.User(id=uuid.uuid4(), username="me")
+    job = str(uuid.uuid4())
+    finished = m.ActivityEvent(type="job.succeeded", actor_type="system", actor_id=None, task_id=uuid.uuid4(), payload={"job_id": job})
+    assert _is_mine(finished, me, set(), set(), {job})
+    assert not _is_mine(finished, me, set(), set(), set())
+    mine = m.ActivityEvent(type="task.moved", actor_type="user", actor_id=str(me.id), task_id=uuid.uuid4(), payload={})
+    assert _is_mine(mine, me, set(), set(), set())

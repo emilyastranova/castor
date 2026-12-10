@@ -140,6 +140,7 @@ async def select_events(
     feed pages through them; the timeline export takes a date range)."""
     scope = await _scope(db, user, project_id)
     my_tasks, mentioning = await _mine(db, user, scope) if mine else (set(), set())
+    my_jobs = await _my_jobs(db, user, scope) if mine else set()
     wanted = {k for k in (kinds or "").split(",") if k} or None
     query = select(m.ActivityEvent).where(m.ActivityEvent.type.not_in(HIDDEN_TYPES)).order_by(m.ActivityEvent.id.desc())
     if project_id:
@@ -183,7 +184,7 @@ async def select_events(
                 continue
             if tagged_posts is not None and (e.payload or {}).get("post_id") not in tagged_posts:
                 continue
-            if mine and not _is_mine(e, user, my_tasks, mentioning):
+            if mine and not _is_mine(e, user, my_tasks, mentioning, my_jobs):
                 continue
             events.append(e)
             if len(events) == limit:
@@ -192,8 +193,9 @@ async def select_events(
 
 
 async def _mine(db: DB, user: m.User, scope: set[uuid.UUID] | None) -> tuple[set[uuid.UUID], set[str]]:
-    """For the "Mine" timeline: the cards that are yours (assigned to you, opened by you, or
-    commented on by you) and the comments that mention you."""
+    """For the "Mine" timeline: the cards that are yours (assigned to you, opened by you,
+    commented on by you, or the card of a playbook run you started) and the comments and posts
+    that mention you."""
     def in_scope(column):
         return column.in_(scope) if scope is not None else true()
 
@@ -208,6 +210,10 @@ async def _mine(db: DB, user: m.User, scope: set[uuid.UUID] | None) -> tuple[set
         .where(in_scope(m.Task.project_id), m.Comment.author_id == user.id).distinct()
     )
     tasks |= set(commented.scalars())
+    runs = await db.execute(select(m.PlaybookRun.card_id).where(in_scope(m.PlaybookRun.project_id),
+                                                                m.PlaybookRun.created_by == user.id,
+                                                                m.PlaybookRun.card_id.is_not(None)))
+    tasks |= set(runs.scalars())
     mentions = await db.execute(
         select(m.Comment.id, m.Comment.mentions).join(m.Task, m.Task.id == m.Comment.task_id).where(in_scope(m.Task.project_id))
     )
@@ -216,12 +222,21 @@ async def _mine(db: DB, user: m.User, scope: set[uuid.UUID] | None) -> tuple[set
     return tasks, mentioning | {str(pid) for pid, who in posts.all() if me in (who or [])}
 
 
-def _is_mine(e: m.ActivityEvent, user: m.User, tasks: set[uuid.UUID], mentioning: set[str]) -> bool:
-    """Something about you that someone (or something) else did."""
+async def _my_jobs(db: DB, user: m.User, scope: set[uuid.UUID] | None) -> set[str]:
+    """The jobs you started (on any card), for "Mine": their queueing, results and failures."""
+    query = select(m.Job.id).join(m.Task, m.Task.id == m.Job.task_id).where(m.Job.created_by == user.id)
+    if scope is not None:
+        query = query.where(m.Task.project_id.in_(scope))
+    return {str(j) for j in (await db.execute(query)).scalars()}
+
+
+def _is_mine(e: m.ActivityEvent, user: m.User, tasks: set[uuid.UUID], mentioning: set[str], jobs: set[str]) -> bool:
+    """Something you did, or something about you: your cards, the jobs you started, mentions of you."""
     if e.actor_type == "user" and e.actor_id == str(user.id):
-        return False
+        return True
     payload = e.payload or {}
-    return e.task_id in tasks or payload.get("comment_id") in mentioning or payload.get("post_id") in mentioning
+    return (e.task_id in tasks or payload.get("comment_id") in mentioning or payload.get("post_id") in mentioning
+            or payload.get("job_id") in jobs)
 
 
 LIBRARY_LINKS = {"command": "/library?c={}", "tool": "/library?t={}", "parser": "/parsers?parser={}",

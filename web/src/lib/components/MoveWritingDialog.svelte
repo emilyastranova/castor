@@ -7,7 +7,8 @@
 	import { kindIcon } from '$lib/taskStatus';
 
 	/** Where a comment or a timeline post goes (or a card, as a subtask): a card of the same
-	 *  project (searched by title or tag, grouped by column), or the project's timeline. `onpick` does the move; the dialog
+	 *  project (searched by title or tag, grouped by column), a new card titled with what was typed
+	 *  (made in the board's first column), or the project's timeline. `onpick` does the move; the dialog
 	 *  closes when it's done and stays open (saying why) when it fails. */
 	interface Props {
 		open: boolean;
@@ -56,7 +57,10 @@
 			.filter((g) => g.tasks.length);
 	});
 	let showTimeline = $derived(timeline && (!query.trim() || 'timeline'.includes(query.trim().toLowerCase())));
-	let flat = $derived([...(showTimeline ? [null] : []), ...groups.flatMap((g) => g.tasks.map((t) => t.id))]);
+	/** A new card's title: whatever was typed. */
+	let newTitle = $derived(query.trim());
+	const NEW = 'new';
+	let flat = $derived<(UUID | null)[]>([...(showTimeline ? [null] : []), ...groups.flatMap((g) => g.tasks.map((t) => t.id)), ...(newTitle ? [NEW] : [])]);
 	let active = $state(0);
 	$effect(() => {
 		void query;
@@ -66,10 +70,17 @@
 	async function pick(id: UUID | null) {
 		if (moving) return;
 		moving = id ?? 'timeline';
+		let made: Task | null = null;
 		try {
+			if (id === NEW) {
+				made = await api().projects.createTask(projectId, { title: newTitle, column_id: columns[0]?.id });
+				id = made.id;
+			}
 			await onpick(id);
 			open = false;
 		} catch (err) {
+			// Don't leave an empty card behind when the move itself failed.
+			if (made) void api().tasks.remove(made.id).catch(() => {});
 			snackbar.error(err instanceof ApiError ? err.message : `Couldn't move the ${what}`);
 		} finally {
 			moving = null;
@@ -91,7 +102,7 @@
 <Dialog bind:open title={what === 'card' ? 'Move into a card' : `Move this ${what}`} icon={what === 'card' ? 'subdirectory_arrow_right' : 'drive_file_move'} size="md">
 	<div class="flex min-h-0 flex-col gap-3 pb-2">
 		<p class="body-medium text-on-surface-variant">
-			{#if what === 'card'}It becomes a subtask of the card you pick: it leaves the board and shows in that card's Subtasks tab, keeping everything it has.{:else}{what === 'post' ? 'It becomes a comment on the card you pick,' : timeline ? 'Pick a card, or the timeline (where it becomes a post),' : 'Pick a card,'} keeping its author, text and when it was written.{/if}
+			{#if what === 'card'}It becomes a subtask of the card you pick (or a new one you name): it leaves the board and shows in that card's Subtasks tab, keeping everything it has.{:else}{what === 'post' ? 'It becomes a comment on the card you pick (or a new one you name),' : timeline ? 'Pick a card, a new one you name, or the timeline (where it becomes a post),' : 'Pick a card, or name a new one,'} keeping its author, text and when it was written.{/if}
 		</p>
 		<label class="flex h-11 items-center gap-2 rounded-full bg-surface-container-highest px-4 text-on-surface-variant focus-within:outline-2 focus-within:outline-secondary">
 			<Icon name="search" size={20} />
@@ -99,8 +110,8 @@
 				bind:this={search}
 				bind:value={query}
 				class="min-w-0 flex-1 bg-transparent body-large text-on-surface outline-none placeholder:text-on-surface-variant"
-				placeholder="Find a card by title or tag"
-				aria-label="Find a card"
+				placeholder="Find a card, or type a title for a new one"
+				aria-label="Find a card or name a new one"
 				aria-controls="move-options"
 				aria-activedescendant={flat.length ? `move-opt-${active}` : undefined}
 				onkeydown={keys}
@@ -149,8 +160,27 @@
 						</button>
 					{/each}
 				{:else}
-					{#if !showTimeline}<p class="py-6 text-center body-medium text-on-surface-variant">{query.trim() ? 'No card matches.' : 'No other cards in this project.'}</p>{/if}
+					{#if !showTimeline && !newTitle}<p class="py-6 text-center body-medium text-on-surface-variant">No other cards in this project. Type a title to make one.</p>{/if}
 				{/each}
+				{#if newTitle}
+					{@const i = indexOf(NEW)}
+					<button
+						type="button"
+						id="move-opt-{i}"
+						role="option"
+						aria-selected={active === i}
+						class="state-layer mt-2 flex w-full items-center gap-3 rounded-md px-3 py-2.5 text-left {active === i ? 'bg-secondary-container text-on-secondary-container' : 'text-on-surface'}"
+						onmouseenter={() => (active = i)}
+						onclick={() => pick(NEW)}
+					>
+						<span class="flex size-8 shrink-0 items-center justify-center rounded-full bg-primary-container text-on-primary-container"><Icon name="add" size={18} /></span>
+						<span class="min-w-0 flex-1">
+							<span class="block truncate label-large">New card “<Spoilers text={newTitle} />”</span>
+							<span class="block body-small text-on-surface-variant">Made in {columns[0]?.name ?? 'the first column'}{what === 'card' ? ', with this one as its subtask' : `, with the ${what} on it`}</span>
+						</span>
+						{#if moving === NEW}<Icon name="progress_activity" size={18} class="animate-spin" />{/if}
+					</button>
+				{/if}
 			{/if}
 		</div>
 	</div>

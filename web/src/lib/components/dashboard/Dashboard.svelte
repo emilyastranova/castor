@@ -30,7 +30,7 @@
 
 	let kindOptions = $derived(ALL_KINDS.filter((k) => k.kind !== 'admin' || isAdmin()));
 	let kinds = $state<Set<FeedKind>>(new Set(WORK));
-	/** "Mine": only what's about you (your cards, mentions, replies). */
+	/** "Mine": what you did and what's about you (your cards, jobs you started, mentions). */
 	let mine = $state(false);
 
 	// The timeline filters are remembered per browser (the same for home and every project).
@@ -410,7 +410,7 @@
 						? 'border-transparent bg-primary text-on-primary'
 						: 'border-outline-variant text-on-surface-variant hover:bg-surface-container-high'}"
 					aria-pressed={mine}
-					title="Only what's about you: your cards, mentions and replies"
+					title="Only yours: what you did, your cards, the jobs you started, and mentions of you"
 					onclick={toggleMine}
 				>
 					<Icon name={mine ? 'check' : 'person'} size={14} />Mine

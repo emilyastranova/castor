@@ -137,7 +137,7 @@
 				{#if nothing}<p class="mt-1.5 body-small text-error">Pick at least one kind.</p>{/if}
 			{/if}
 			<button type="button" class="mt-2 {chip(onlyMine)}" aria-pressed={onlyMine} onclick={() => (onlyMine = !onlyMine)}>
-				<Icon name={onlyMine ? 'check' : 'person'} size={14} />Only what's about me
+				<Icon name={onlyMine ? 'check' : 'person'} size={14} />Only mine
 			</button>
 		</section>
 
