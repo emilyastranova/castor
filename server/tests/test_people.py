@@ -77,13 +77,13 @@ def test_mentions_and_mine(client, auth):
     client.patch(f"/api/tasks/{task['id']}/comments/{c['id']}", json={"body": f"@{bob['username']} and @{cat['username']}"}, headers=auth)
     assert len(_notes(client, bh, "comment.mention")) == 1 and len(_notes(client, ch, "comment.mention")) == 1
 
-    # Mine: the comment mentioning Bob is in his timeline; Cat's own comment isn't in hers,
-    # but a reply on the card she commented on is.
+    # Mine: the comment mentioning Bob is in his timeline; Cat's own comment is in hers (what
+    # you did is yours), and so is a reply on the card she commented on.
     mine = client.get(f"/api/dashboard/feed?project_id={p['id']}&mine=true", headers=bh).json()["items"]
     assert [(i["type"], i["comment"]["id"]) for i in mine if i["comment"]] == [("comment.edited", c["id"]), ("comment.created", c["id"])]
     client.post(f"/api/tasks/{task['id']}/comments", json={"body": "on it"}, headers=ch)
     cat_mine = client.get(f"/api/dashboard/feed?project_id={p['id']}&mine=true&kinds=comment", headers=ch).json()["items"]
-    assert "on it" not in [i["comment"]["body"] for i in cat_mine]
+    assert "on it" in [i["comment"]["body"] for i in cat_mine]
     reply = client.post(f"/api/tasks/{task['id']}/comments", json={"body": "thanks"}, headers=auth).json()
     cat_mine = client.get(f"/api/dashboard/feed?project_id={p['id']}&mine=true&kinds=comment", headers=ch).json()["items"]
     assert reply["id"] in [i["comment"]["id"] for i in cat_mine]
